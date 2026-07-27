@@ -57,7 +57,16 @@ const alumniRoutes = require('./routes/alumni');
 const opportunitiesRoutes = require('./routes/opportunities');
 const uploadRoutes = require('./routes/upload');
 
-// Health check
+// Health & Root check
+app.get('/', (req, res) => {
+  res.json({
+    message: 'AluVerse API Server is running!',
+    status: 'online',
+    healthCheck: '/health',
+    timestamp: new Date().toISOString()
+  });
+});
+
 app.get('/health', (req, res) => {
   res.json({ ok: true, timestamp: new Date().toISOString() });
 });
