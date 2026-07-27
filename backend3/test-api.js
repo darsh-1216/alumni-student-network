@@ -1,54 +1,22 @@
 /**
  * API DIAGNOSTIC & TEST SUITE
- * Tests all backend endpoints end-to-end
+ * Tests backend endpoints end-to-end using native fetch
  * Usage: node test-api.js
  */
 
-const axios = require('axios');
+const API_BASE = 'http://127.0.0.1:4000/api';
 
-const API_BASE = 'http://localhost:4000/api';
+const tests = [
+  { name: 'Health Check', method: 'GET', url: 'http://127.0.0.1:4000/health' },
+  { name: 'List All Users', method: 'GET', url: `${API_BASE}/users` },
+  { name: 'List Alumni', method: 'GET', url: `${API_BASE}/alumni` },
+  { name: 'List Opportunities', method: 'GET', url: `${API_BASE}/opportunities` },
+  { name: 'List Challenges', method: 'GET', url: `${API_BASE}/challenges` },
+  { name: 'List Events', method: 'GET', url: `${API_BASE}/events` },
+  { name: 'List Startups', method: 'GET', url: `${API_BASE}/startups` },
+  { name: 'List Posts', method: 'GET', url: `${API_BASE}/posts` }
+];
 
-// Test data
-const tests = {
-  health: {
-    name: 'Health Check',
-    method: 'GET',
-    url: 'http://localhost:4000/health'
-  },
-  listUsers: {
-    name: 'List All Users',
-    method: 'GET',
-    url: `${API_BASE}/users`,
-    requiresAuth: true
-  },
-  listAlumni: {
-    name: 'List Alumni',
-    method: 'GET',
-    url: `${API_BASE}/alumni`
-  },
-  listOpportunities: {
-    name: 'List Opportunities',
-    method: 'GET',
-    url: `${API_BASE}/opportunities`
-  },
-  listChallenges: {
-    name: 'List Challenges',
-    method: 'GET',
-    url: `${API_BASE}/challenges`
-  },
-  listEvents: {
-    name: 'List Events',
-    method: 'GET',
-    url: `${API_BASE}/events`
-  },
-  listStartups: {
-    name: 'List Startups',
-    method: 'GET',
-    url: `${API_BASE}/startups`
-  }
-};
-
-// Colors for console
 const colors = {
   reset: '\x1b[0m',
   green: '\x1b[32m',
@@ -65,39 +33,22 @@ const log = {
   warn: (msg) => console.log(`${colors.yellow}⚠${colors.reset}  ${msg}`)
 };
 
-// Test endpoints
-const testEndpoint = async (name, method, url, options = {}) => {
+const testEndpoint = async (test) => {
+  const { name, method, url } = test;
   try {
-    const config = {
-      method,
-      url,
-      timeout: 5000,
-      validateStatus: () => true // Don't throw on any status
-    };
-    
-    if (options.headers) config.headers = options.headers;
-    if (options.data) config.data = options.data;
-    
     const startTime = Date.now();
-    const response = await axios(config);
+    const response = await fetch(url, { method });
     const duration = Date.now() - startTime;
+    const data = await response.json().catch(() => ({}));
     
-    const statusOk = response.status >= 200 && response.status < 300;
-    
-    if (statusOk) {
-      const itemCount = Array.isArray(response.data) ? response.data.length : 
-                       (response.data?.data?.length || 0);
+    if (response.ok) {
+      const itemCount = Array.isArray(data) ? data.length : 
+                       (data?.data?.length || (Array.isArray(data?.posts) ? data.posts.length : 0));
       log.success(`${name} (${response.status}) ${itemCount > 0 ? `- ${itemCount} items` : ''} [${duration}ms]`);
-      return { success: true, data: response.data };
-    } else if (response.status === 404) {
-      log.warn(`${name} (${response.status}) - Not Found [${duration}ms]`);
-      return { success: false, error: 'Not Found' };
-    } else if (response.status === 401) {
-      log.warn(`${name} (${response.status}) - Unauthorized [${duration}ms]`);
-      return { success: false, error: 'Unauthorized' };
+      return { success: true, status: response.status, data };
     } else {
-      log.error(`${name} (${response.status}) - ${response.data?.message || 'Unknown error'} [${duration}ms]`);
-      return { success: false, error: response.data?.message };
+      log.warn(`${name} (${response.status}) - ${data.message || response.statusText} [${duration}ms]`);
+      return { success: false, status: response.status, message: data.message };
     }
   } catch (error) {
     log.error(`${name} - ${error.message}`);
@@ -105,54 +56,25 @@ const testEndpoint = async (name, method, url, options = {}) => {
   }
 };
 
-// Main test runner
 const runTests = async () => {
   console.log(`\n${colors.blue}╔════════════════════════════════════════════════════════╗${colors.reset}`);
   console.log(`${colors.blue}║${colors.reset}  API ENDPOINT DIAGNOSTIC TEST SUITE                 ${colors.blue}║${colors.reset}`);
   console.log(`${colors.blue}╚════════════════════════════════════════════════════════╝\n${colors.reset}`);
   
-  log.info(`Testing ${Object.keys(tests).length} endpoints...`);
+  log.info(`Testing ${tests.length} endpoints...`);
   console.log();
   
-  const results = {};
   let successCount = 0;
   let failureCount = 0;
   
-  // Test each endpoint
-  for (const [key, test] of Object.entries(tests)) {
-    const result = await testEndpoint(test.name, test.method, test.url);
-    results[key] = result;
-    
+  for (const test of tests) {
+    const result = await testEndpoint(test);
     if (result.success) successCount++;
     else failureCount++;
   }
   
-  // Summary
   console.log(`\n${colors.blue}═══════════════════════════════════════════════════════${colors.reset}`);
   console.log(`${colors.green}Successful: ${successCount}${colors.reset} | ${colors.red}Failed: ${failureCount}${colors.reset}\n`);
-  
-  // Detailed results
-  if (failureCount > 0) {
-    log.warn('Issues Found:');
-    for (const [key, test] of Object.entries(tests)) {
-      if (!results[key].success) {
-        console.log(`  • ${test.name}: ${results[key].error}`);
-      }
-    }
-    console.log();
-  }
-  
-  // Recommendations
-  console.log(`${colors.cyan}Recommendations:${colors.reset}`);
-  console.log('  1. Ensure MongoDB is connected and accessible');
-  console.log('  2. Check that database has sample data');
-  console.log('  3. Verify .env file configuration');
-  console.log('  4. Check backend logs for detailed errors');
-  console.log();
 };
 
-// Run tests
-runTests().catch(err => {
-  log.error(`Test runner failed: ${err.message}`);
-  process.exit(1);
-});
+runTests();

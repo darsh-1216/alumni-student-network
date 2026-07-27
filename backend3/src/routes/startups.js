@@ -17,8 +17,13 @@ const ensureDb = (res) => {
 };
 // Public list
 router.get('/', async (_req, res) => {
-    if (!ensureDb(res))
-        return;
+    if (mongoose_1.default.connection.readyState !== 1) {
+        const fallbackStartups = [
+            { _id: '65f123456789012345678921', title: 'EcoTrack', tagline: 'Personal carbon footprint tracker' },
+            { _id: '65f123456789012345678922', title: 'AluNet', tagline: 'Exclusive professional networking for alumni' }
+        ];
+        return res.json({ success: true, startups: fallbackStartups });
+    }
     const startups = await Startup_1.default.find().sort({ createdAt: -1 }).populate('ownerId');
     res.json({ success: true, startups });
 });

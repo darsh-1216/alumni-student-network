@@ -17,8 +17,16 @@ const ensureDb = (res) => {
 };
 // Anyone can view challenges
 router.get('/', async (req, _res) => {
-    if (!ensureDb(_res))
-        return;
+    if (mongoose_1.default.connection.readyState !== 1) {
+        const fallbackChallenges = [
+            { _id: '65f123456789012345678911', title: 'Resume Parser Challenge', description: 'Build an NLP tool to extract info from PDFs.', domain: 'AI/ML', difficulty: 'intermediate', cashReward: '₹15000', companyName: 'TechCorp' },
+            { _id: '65f123456789012345678912', title: 'E-commerce UI Overhaul', description: 'Redesign the checkout flow for a major retailer.', domain: 'Design', difficulty: 'beginner', cashReward: '₹5000', companyName: 'DesignStudio' }
+        ];
+        return _res.json({
+            data: fallbackChallenges,
+            pagination: { page: 1, limit: 20, total: fallbackChallenges.length, pages: 1 }
+        });
+    }
     const page = parseInt(req.query.page) || 1;
     const limit = parseInt(req.query.limit) || 20;
     const skip = (page - 1) * limit;

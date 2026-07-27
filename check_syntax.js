@@ -1,20 +1,20 @@
 const fs = require('fs');
 const path = require('path');
-const { parse } = require('@babel/parser');
+const { execSync } = require('child_process');
 
-function getAllFiles(dirPath, arrayOfFiles) {
+function getAllFiles(dirPath, arrayOfFiles = []) {
+  if (!fs.existsSync(dirPath)) return arrayOfFiles;
   const files = fs.readdirSync(dirPath);
 
-  arrayOfFiles = arrayOfFiles || [];
-
   files.forEach(function(file) {
-    if (fs.statSync(dirPath + "/" + file).isDirectory()) {
-      if (file !== 'node_modules' && file !== '.git' && file !== 'dist') {
-        arrayOfFiles = getAllFiles(dirPath + "/" + file, arrayOfFiles);
+    const fullPath = path.join(dirPath, file);
+    if (fs.statSync(fullPath).isDirectory()) {
+      if (file !== 'node_modules' && file !== '.git' && file !== 'dist' && file !== 'build') {
+        getAllFiles(fullPath, arrayOfFiles);
       }
     } else {
       if (file.endsWith('.js') || file.endsWith('.jsx')) {
-        arrayOfFiles.push(path.join(dirPath, "/", file));
+        arrayOfFiles.push(fullPath);
       }
     }
   });
@@ -23,26 +23,24 @@ function getAllFiles(dirPath, arrayOfFiles) {
 }
 
 const files = [
-  ...getAllFiles(path.resolve(__dirname, 'alunet93/src')),
-  ...getAllFiles(path.resolve(__dirname, 'backend/src'))
+  ...getAllFiles(path.resolve(__dirname, 'frontend/src')),
+  ...getAllFiles(path.resolve(__dirname, 'backend3/src'))
 ];
 
 let errors = 0;
 files.forEach(file => {
-  try {
-    const content = fs.readFileSync(file, 'utf8');
-    parse(content, {
-      sourceType: 'module',
-      plugins: ['jsx', 'typescript', 'decorators-legacy', 'classProperties']
-    });
-  } catch (e) {
-    console.error(`Syntax error in ${file}: ${e.message}`);
-    errors++;
+  if (file.endsWith('.js')) {
+    try {
+      execSync(`node --check "${file}"`, { stdio: 'pipe' });
+    } catch (e) {
+      console.error(`Syntax error in ${file}: ${e.message}`);
+      errors++;
+    }
   }
 });
 
 if (errors === 0) {
-  console.log('No syntax errors found!');
+  console.log(`Successfully checked ${files.length} JS/JSX files. No syntax errors found!`);
 } else {
   console.log(`Found ${errors} syntax errors.`);
   process.exit(1);

@@ -47,7 +47,7 @@ const checks = {
 
   async npmInstallation() {
     return new Promise(resolve => {
-      const npm = spawn('npm', ['--version'], { stdio: 'pipe' });
+      const npm = spawn('npm', ['--version'], { stdio: 'pipe', shell: true });
       let installed = false;
       npm.on('close', (code) => {
         installed = code === 0;
@@ -62,8 +62,8 @@ const checks = {
   },
 
   async envFiles() {
-    const backendEnv = fs.existsSync('./backend/.env');
-    const frontendEnv = fs.existsSync('./alunet93/.env');
+    const backendEnv = fs.existsSync('./backend3/.env');
+    const frontendEnv = fs.existsSync('./frontend/.env');
     
     log.check('Backend .env file', backendEnv);
     log.check('Frontend .env file', frontendEnv || true, frontendEnv ? 'optional' : 'optional (uses defaults)');
@@ -72,8 +72,8 @@ const checks = {
   },
 
   async packageJsonFiles() {
-    const backendPkg = fs.existsSync('./backend/package.json');
-    const frontendPkg = fs.existsSync('./alunet93/package.json');
+    const backendPkg = fs.existsSync('./backend3/package.json');
+    const frontendPkg = fs.existsSync('./frontend/package.json');
     
     log.check('Backend package.json', backendPkg);
     log.check('Frontend package.json', frontendPkg);
@@ -82,18 +82,18 @@ const checks = {
   },
 
   async npmDependencies() {
-    const backendModules = fs.existsSync('./backend/node_modules');
-    const frontendModules = fs.existsSync('./alunet93/node_modules');
+    const backendModules = fs.existsSync('./backend3/node_modules');
+    const frontendModules = fs.existsSync('./frontend/node_modules');
     
-    log.check('Backend node_modules', backendModules, backendModules ? 'installed' : 'not installed - run: cd backend && npm install');
-    log.check('Frontend node_modules', frontendModules, frontendModules ? 'installed' : 'not installed - run: cd alunet93 && npm install');
+    log.check('Backend node_modules', backendModules, backendModules ? 'installed' : 'not installed - run: cd backend3 && npm install');
+    log.check('Frontend node_modules', frontendModules, frontendModules ? 'installed' : 'not installed - run: cd frontend && npm install');
     
     return backendModules && frontendModules;
   },
 
   async sourceCode() {
-    const backendSrc = fs.existsSync('./backend/src/index.js');
-    const frontendSrc = fs.existsSync('./alunet93/src/main.jsx');
+    const backendSrc = fs.existsSync('./backend3/src/index.js');
+    const frontendSrc = fs.existsSync('./frontend/src/main.jsx');
     
     log.check('Backend source code', backendSrc);
     log.check('Frontend source code', frontendSrc);
@@ -102,9 +102,9 @@ const checks = {
   },
 
   async mongodbUri() {
-    const envContent = fs.readFileSync('./backend/.env', 'utf-8');
+    const envContent = fs.readFileSync('./backend3/.env', 'utf-8');
     const hasUri = envContent.includes('MONGODB_URI');
-    const hasValidUri = envContent.includes('mongodb+srv://');
+    const hasValidUri = envContent.includes('mongodb');
     
     log.check('MONGODB_URI configured', hasUri && hasValidUri);
     

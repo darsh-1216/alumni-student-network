@@ -1,3 +1,8 @@
+const dns = require('dns');
+try {
+  dns.setServers(['8.8.8.8', '1.1.1.1']);
+} catch (e) {}
+
 // Only load dotenv in development
 if (process.env.NODE_ENV !== 'production') {
   require('dotenv').config({ path: require('path').resolve(__dirname, '../.env') });
@@ -135,43 +140,144 @@ const start = async () => {
   console.log(`[SERVER] Backend working directory: ${process.cwd()}`);
   console.log(`[SERVER] CORS enabled for: ${process.env.FRONTEND_URL || 'http://localhost:5173'}`);
 
-  // Connect to MongoDB with retry logic
+  // Connect to MongoDB Atlas
   const connectWithRetry = async () => {
     const mongoUri = process.env.MONGODB_URI;
-    if (!mongoUri) {
-      console.warn('[DATABASE] Warning: MONGODB_URI is not configured');
-      return;
+    let connected = false;
+
+    if (mongoUri) {
+      try {
+        console.log('[DATABASE] Connecting to MongoDB Atlas (aluverse)...');
+        await mongoose.connect(mongoUri, { serverSelectionTimeoutMS: 10000 });
+        console.log('[DATABASE] ✓ MongoDB Atlas connected successfully to database "aluverse"');
+        connected = true;
+      } catch (err) {
+        console.error('[DATABASE] ✗ MongoDB Atlas connection failed:', err.message);
+        if (process.env.NODE_ENV === 'production') {
+          process.exit(1);
+        }
+      }
     }
 
-    try {
-      console.log('[DATABASE] Connecting to MongoDB...');
-      await mongoose.connect(mongoUri, { serverSelectionTimeoutMS: 5000 });
-      console.log('[DATABASE] ✓ MongoDB connected (Atlas)');
-      
-      const { initializeAlumniFromCSV, watchCSVForChanges } = require('./utils/csvManager');
-      await initializeAlumniFromCSV();
-      watchCSVForChanges();
-    } catch (err) {
-      console.warn('[DATABASE] ⚠️  Atlas connection failed. Trying local MongoDB...');
+    if (!connected) {
       try {
-        await mongoose.connect('mongodb://127.0.0.1:27017/alumni', { serverSelectionTimeoutMS: 2000 });
+        console.warn('[DATABASE] ⚠️ Trying local MongoDB fallback...');
+        await mongoose.connect('mongodb://127.0.0.1:27017/aluverse', { serverSelectionTimeoutMS: 2000 });
         console.log('[DATABASE] ✓ MongoDB connected (Local)');
+        connected = true;
+      } catch (localErr) {
+        console.error('[DATABASE] ✗ Failed to connect to local MongoDB:', localErr.message);
+        console.log('\n💡 TIP: Please whitelist IP in MongoDB Atlas Network Access (0.0.0.0/0) at:');
+        console.log('   https://cloud.mongodb.com -> Security -> Network Access -> Add IP Address\n');
         
+        // Retry connecting to MongoDB Atlas every 15 seconds
+        setTimeout(connectWithRetry, 15000);
+      }
+    }
+
+    if (connected) {
+      try {
         const { initializeAlumniFromCSV, watchCSVForChanges } = require('./utils/csvManager');
         await initializeAlumniFromCSV();
         watchCSVForChanges();
-      } catch (localErr) {
-        console.error('[DATABASE] ✗ Failed to connect to both Atlas and Local MongoDB.');
-        console.log('\n⚠️  WARNING: Server is running WITHOUT a database connection.');
-        console.log('💡 Tip: Whitelist IP 152.58.63.229 in MongoDB Atlas.');
-        
-        // Retry connection every 30 seconds in background
-        setTimeout(connectWithRetry, 30000);
+
+        // Run seed check
+        const User = require('./models/User');
+        const adminExists = await User.findOne({ email: 'admin@aluverse.com' });
+        if (!adminExists) {
+          console.log('[DATABASE] Seeding initial demo users and items...');
+          const Event = require('./models/Event').default || require('./models/Event');
+          const Startup = require('./models/Startup').default || require('./models/Startup');
+          const Challenge = require('./models/Challenge').default || require('./models/Challenge');
+          const Internship = require('./models/Internship').default || require('./models/Internship');
+          const bcrypt = require('bcrypt');
+
+          let admin = await User.findOne({ role: 'admin' });
+          if (!admin) {
+            const passwordHash = await bcrypt.hash('admin123', 10);
+            admin = await User.create({
+              name: 'Admin User',
+              email: 'admin@aluverse.com',
+              role: 'admin',
+              isActive: true,
+              isProfileComplete: true,
+              passwordHash,
+            });
+          }
+
+          let student = await User.findOne({ role: 'student' });
+          if (!student) {
+            const passwordHash = await bcrypt.hash('student123', 10);
+            student = await User.create({
+              name: 'Alex Student',
+              email: 'student@aluverse.com',
+              role: 'student',
+              department: 'Computer Science',
+              batch: '2025',
+              isActive: true,
+              isProfileComplete: true,
+              passwordHash,
+            });
+          }
+
+          let alumniUser = await User.findOne({ email: 'alumni@aluverse.com' });
+          if (!alumniUser) {
+            const passwordHash = await bcrypt.hash('alumni123', 10);
+            alumniUser = await User.create({
+              name: 'Sarah Alumni',
+              email: 'alumni@aluverse.com',
+              role: 'alumni',
+              department: 'Computer Science',
+              batch: '2020',
+              currentJobTitle: 'Senior Software Engineer',
+              currentCompany: 'Google',
+              currentLocation: 'San Francisco, CA',
+              isActive: true,
+              isProfileComplete: true,
+              passwordHash,
+            });
+          }
+
+          const existingEvents = await Event.countDocuments();
+          if (existingEvents === 0) {
+            await Event.create([
+              { title: 'Alumni Tech Talk: AI in 2026', description: 'Practical AI deployments in modern industry.', location: 'Auditorium A', mode: 'offline', organizerId: admin._id, date: new Date(Date.now() + 864000000) },
+              { title: 'Remote Webinar: Data Science Careers', description: 'Breaking into data roles with guidance from experts.', location: 'Zoom', mode: 'online', meetingLink: 'https://meet.google.com/abc-defg-hij', organizerId: alumniUser._id, date: new Date(Date.now() + 1728000000) },
+              { title: 'Global Alumni Meetup 2026', description: 'The biggest networking event of the year.', location: 'Mumbai, MH', mode: 'offline', organizerId: admin._id, date: new Date(Date.now() + 2592000000) }
+            ]);
+          }
+
+          const existingStartups = await Startup.countDocuments();
+          if (existingStartups === 0) {
+            await Startup.create([
+              { title: 'EcoTrack', tagline: 'Personal carbon footprint tracker', ownerId: alumniUser._id },
+              { title: 'AluNet', tagline: 'Exclusive professional networking for alumni', ownerId: admin._id },
+              { title: 'HealthSync', tagline: 'Real-time patient monitoring via IoT', ownerId: alumniUser._id }
+            ]);
+          }
+
+          const existingChallenges = await Challenge.countDocuments();
+          if (existingChallenges === 0) {
+            await Challenge.create([
+              { title: 'Resume Parser Challenge', description: 'Build an NLP tool to extract info from PDFs.', domain: 'AI/ML', difficulty: 'intermediate', duration: '2weeks', cashReward: '₹15000', authorId: admin._id, companyName: 'TechCorp' },
+              { title: 'E-commerce UI Overhaul', description: 'Redesign the checkout flow for a major retailer.', domain: 'Design', difficulty: 'beginner', duration: '1week', cashReward: '₹5000', authorId: alumniUser._id, companyName: 'DesignStudio' }
+            ]);
+          }
+
+          const existingOpportunities = await Internship.countDocuments();
+          if (existingOpportunities === 0) {
+            await Internship.create([
+              { title: 'Frontend Developer Intern', company: 'Google', location: 'Remote', stipend: '$2000/mo', type: 'Internship', description: 'React and TypeScript frontend development.', postedById: alumniUser._id, skills: ['React', 'TypeScript', 'TailwindCSS'] },
+              { title: 'Full Stack Engineer', company: 'Microsoft', location: 'Redmond, WA', stipend: '$120k/yr', type: 'Full-Time', description: 'Node.js and React fullstack role.', postedById: alumniUser._id, skills: ['Node.js', 'React', 'MongoDB'] }
+            ]);
+          }
+          console.log('[DATABASE] ✓ Initial demo data seeded successfully!');
+        }
+      } catch (seedErr) {
+        console.error('[DATABASE] Seed error:', seedErr.message);
       }
     }
   };
-
-  await connectWithRetry();
 
   // Handle server errors
   server.on('error', (error) => {
@@ -184,10 +290,16 @@ const start = async () => {
     }
   });
 
-  // Start listening
+  // Start listening immediately
   server.listen(port, () => {
     console.log(`[SERVER] ✓ Backend listening on http://localhost:${port}`);
     console.log(`[SERVER] Socket.IO listening on ws://localhost:${port}`);
+    
+    // Connect DB asynchronously so server is immediately responsive
+    mongoose.set('bufferCommands', false);
+    connectWithRetry().catch(err => {
+      console.error('[DATABASE] Background connection error:', err.message);
+    });
   });
 };
 

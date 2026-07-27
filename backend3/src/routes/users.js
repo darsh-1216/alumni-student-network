@@ -25,6 +25,22 @@ router.get('/', authMiddleware_1.requireAuth, authMiddleware_1.requireProfileCom
     }
 });
 /**
+ * GET /api/users/me
+ * Get current user profile (auth required)
+ */
+router.get('/me', authMiddleware_1.requireAuth, async (req, res) => {
+    try {
+        const userId = req.user.id || req.user._id;
+        const user = await userService_1.UserService.getUserProfile(userId);
+        res.json({ user });
+    }
+    catch (error) {
+        const message = error instanceof Error ? error.message : constants_1.ERROR_MESSAGES.FAILED_TO_FETCH;
+        (0, utils_1.logError)('[USERS] getMe', error);
+        res.status(constants_1.HTTP_STATUS.NOT_FOUND).json({ message });
+    }
+});
+/**
  * GET /api/users/:userId
  * Get specific user profile (public if visible)
  */
@@ -38,22 +54,6 @@ router.get('/:userId', async (req, res) => {
         const message = error instanceof Error ? error.message : constants_1.ERROR_MESSAGES.FAILED_TO_FETCH;
         const statusCode = message.includes('Invalid') ? constants_1.HTTP_STATUS.BAD_REQUEST : constants_1.HTTP_STATUS.NOT_FOUND;
         res.status(statusCode).json({ message });
-    }
-});
-/**
- * GET /api/users/me
- * Get current user profile (auth required)
- */
-router.get('/me', authMiddleware_1.requireAuth, async (req, res) => {
-    try {
-        const userId = req.user.id;
-        const user = await userService_1.UserService.getUserProfile(userId);
-        res.json({ user });
-    }
-    catch (error) {
-        const message = error instanceof Error ? error.message : constants_1.ERROR_MESSAGES.FAILED_TO_FETCH;
-        (0, utils_1.logError)('[USERS] getMe', error);
-        res.status(constants_1.HTTP_STATUS.NOT_FOUND).json({ message });
     }
 });
 /**
